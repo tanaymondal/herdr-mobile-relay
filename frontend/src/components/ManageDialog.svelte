@@ -29,8 +29,9 @@
   });
   const inheritedPaneViewLabel = $derived(`Use default (${$defaultAgentView === 'conversation' ? 'Conversation' : 'Terminal'})`);
 
+  const terminal = $derived(Boolean(agent?.terminal));
   const sessionRenameAvailable = $derived(Boolean(
-    agent && agentKind(agent.agent) !== 'opencode',
+    agent && !terminal && agentKind(agent.agent) !== 'opencode',
   ));
 
   $effect(() => {
@@ -184,7 +185,7 @@
     try {
       await relayStore.sendToAgent(agent, { type: 'agent_stop' });
       open = false;
-      relayStore.showToast('Agent stopped.');
+      relayStore.showToast(terminal ? 'Terminal closed.' : 'Agent stopped.');
       replaceView({ view: 'agents' });
     } catch (error) {
       relayStore.showToast((error as Error).message, true);
@@ -194,7 +195,7 @@
   }
 </script>
 
-<AppDialog id="manage-agent-dialog" bind:open title="Manage Agent" description={agent ? `${displayName(agent)} @${hostLabel(agent)}` : 'Agent unavailable'}>
+<AppDialog id="manage-agent-dialog" bind:open title={terminal ? 'Manage Terminal' : 'Manage Agent'} description={agent ? `${displayName(agent)} @${hostLabel(agent)}` : 'Agent unavailable'}>
   {#if renameMode}
     <form class="form-stack" onsubmit={(event) => {
       event.preventDefault();
@@ -212,7 +213,9 @@
     <div bind:this={confirmPanel} class="form-stack">
       <p class="warning" role="alert">
         {confirming === 'stop'
-          ? 'Stop this agent? Its pane closes on the computer.'
+          ? (terminal
+            ? 'Close this terminal? Its pane closes on the computer.'
+            : 'Stop this agent? Its pane closes on the computer.')
           : 'Clear this agent? A fresh agent starts in the same working directory.'}
       </p>
       <div class="dialog-actions">
@@ -220,31 +223,35 @@
           variant={confirming === 'stop' ? 'danger' : 'secondary'}
           disabled={busy || readOnly}
           onclick={confirming === 'stop' ? stopAgent : clearAgent}
-        >{confirming === 'stop' ? 'Confirm Stop' : 'Confirm Clear'}</Button>
+        >{confirming === 'stop' ? (terminal ? 'Confirm Close' : 'Confirm Stop') : 'Confirm Clear'}</Button>
         <Button variant="ghost" data-confirm-cancel="true" disabled={busy} onclick={cancelConfirm}>Cancel</Button>
       </div>
     </div>
   {:else}
     <div bind:this={actionMenu} class="form-stack">
-      <label for="pane-default-view">Default View</label>
-      <select
-        id="pane-default-view"
-        aria-describedby="pane-default-view-help"
-        value={paneViewSelection}
-        disabled={busy || !panePreferenceKey}
-        onchange={changePaneView}
-      >
-        <option value="default">{inheritedPaneViewLabel}</option>
-        <option value="terminal">Terminal</option>
-        <option value="conversation">Conversation</option>
-      </select>
-      <p id="pane-default-view-help" class="hint">
-        {#if panePreferenceKey}
-          Only affects this pane on this device. Applied the next time you open it.
-        {:else}
-          A stable pane identity is unavailable, so this preference cannot be saved yet.
-        {/if}
-      </p>
+      {#if terminal}
+        <p class="hint">This is a plain shell session. It has no agent conversation or lifecycle.</p>
+      {:else}
+        <label for="pane-default-view">Default View</label>
+        <select
+          id="pane-default-view"
+          aria-describedby="pane-default-view-help"
+          value={paneViewSelection}
+          disabled={busy || !panePreferenceKey}
+          onchange={changePaneView}
+        >
+          <option value="default">{inheritedPaneViewLabel}</option>
+          <option value="terminal">Terminal</option>
+          <option value="conversation">Conversation</option>
+        </select>
+        <p id="pane-default-view-help" class="hint">
+          {#if panePreferenceKey}
+            Only affects this pane on this device. Applied the next time you open it.
+          {:else}
+            A stable pane identity is unavailable, so this preference cannot be saved yet.
+          {/if}
+        </p>
+      {/if}
       <div class="dialog-actions">
         {#if capabilities.includes('tab_rename')}
           <Button data-rename-action="tab" disabled={busy || readOnly} onclick={() => beginRename('tab')}>Rename Tab</Button>
@@ -252,10 +259,10 @@
         {#if sessionRenameAvailable}
           <Button data-rename-action="session" variant="secondary" disabled={busy || readOnly} onclick={() => beginRename('session')}>Rename Session</Button>
         {/if}
-        {#if capabilities.includes('agent_launch')}
+        {#if !terminal && capabilities.includes('agent_launch')}
           <Button data-confirm-action="clear" variant="secondary" disabled={busy || readOnly} onclick={clearAgent}>Clear Agent</Button>
         {/if}
-        <Button data-confirm-action="stop" variant="danger" disabled={busy || readOnly} onclick={stopAgent}>Stop Agent</Button>
+        <Button data-confirm-action="stop" variant="danger" disabled={busy || readOnly} onclick={stopAgent}>{terminal ? 'Close Terminal' : 'Stop Agent'}</Button>
         <Button variant="ghost" disabled={busy} onclick={() => { open = false; }}>Close</Button>
       </div>
     </div>

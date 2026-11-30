@@ -29,6 +29,7 @@ type AgentState struct {
 	TabOrder                     int                    `json:"tab_order,omitempty"`
 	WorkspaceID                  string                 `json:"workspace_id"`
 	Agent                        string                 `json:"agent"`
+	Terminal                     bool                   `json:"terminal,omitempty"`
 	Name                         string                 `json:"name"`
 	Status                       string                 `json:"status"`
 	ScreenAttention              string                 `json:"screen_attention,omitempty"`

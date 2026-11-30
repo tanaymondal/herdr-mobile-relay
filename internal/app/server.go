@@ -403,6 +403,9 @@ func (s *Server) Run(ctx context.Context) error {
 
 	s.dispatcher = coordinator.NewDispatcher(s.herdrC, s.state, s.journal, s.logger)
 	s.dispatcher.SetProfiles(s.profiles)
+	if s.cfg != nil {
+		s.dispatcher.SetProjectRoots(s.cfg.ProjectRoots)
+	}
 	s.dispatcher.SetBroadcast(s.broadcastCommitted)
 	s.dispatcher.SetWakePoll(func() { s.poller.Wake() })
 	// The handshake has no "profiles loading" state. Resolve integrations

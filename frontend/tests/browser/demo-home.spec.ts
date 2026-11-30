@@ -471,8 +471,8 @@ async function exerciseLaunch(page: Page) {
   await launch.getByRole('button', { name: /📁 project$/ }).click();
   await expect(launch.getByRole('button', { name: 'project', exact: true })).toBeVisible();
   await launch.getByRole('button', { name: 'Open parent directory' }).click();
-  await expect(launch.getByText(/Agents cannot start in the home folder itself/)).toBeVisible();
-  await expect(start).toBeDisabled();
+  await expect(launch.getByText(/Agents cannot start in the home folder itself/)).toHaveCount(0);
+  await expect(start).toBeEnabled();
   await homeFolder.click();
   await launch.getByRole('button', { name: /📁 search$/ }).click();
   await profile.selectOption({ label: 'OpenCode' });

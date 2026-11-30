@@ -39,6 +39,9 @@ type Config struct {
 	LogFormat         string
 	LogLevel          slog.Level
 	ReleaseRoot       string
+	// ProjectRoots are extra directories the phone may browse and launch into.
+	// They let a relay that runs as one account reach checkouts owned by another.
+	ProjectRoots []string
 
 	GatewayURLs []string
 	// GatewayRegistrationToken is the optional self-hosted registration secret.
@@ -101,6 +104,7 @@ func Load() (*Config, error) {
 	cfg.GatewayURLs = parseGatewayURLs(os.Getenv("HERDR_GATEWAY_URL"))
 	cfg.GatewayRegistrationToken = os.Getenv("HERDR_GATEWAY_REGISTRATION_TOKEN")
 	cfg.GatewaySelection = parseGatewaySelection(os.Getenv("HERDR_GATEWAY_SELECTION"))
+	cfg.ProjectRoots = parseProjectRoots(os.Getenv("HERDR_RELAY_PROJECT_ROOTS"))
 
 	cfg.ConfigHome = envOr("XDG_CONFIG_HOME", filepath.Join(homeDir(), ".config"))
 	cacheHome := envOr("XDG_CACHE_HOME", filepath.Join(homeDir(), ".cache"))
@@ -292,6 +296,16 @@ func parseGatewayURLs(raw string) []string {
 // gateway list is a set of interchangeable endpoints where latency ranking is
 // the point; a hand-listed gateway is a choice the relay must honour, so
 // absent, empty and unrecognised values all mean configured order.
+func parseProjectRoots(raw string) []string {
+	var roots []string
+	for _, root := range filepath.SplitList(raw) {
+		if trimmed := strings.TrimSpace(root); trimmed != "" {
+			roots = append(roots, trimmed)
+		}
+	}
+	return roots
+}
+
 func parseGatewaySelection(raw string) string {
 	if strings.ToLower(strings.TrimSpace(raw)) == GatewaySelectionLatency {
 		return GatewaySelectionLatency

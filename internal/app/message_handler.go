@@ -141,7 +141,7 @@ func (s *Server) handleMessage(ctx context.Context, client *transport.ClientConn
 		"worktree_list", "worktree_create", "worktree_open", "worktree_remove":
 		s.handleTopology(commandCtx, client, inbound, action, auditedWrite, admitted)
 	case "list_directories":
-		listing := fsutil.ListDirectories(inbound.Path, s.home)
+		listing := fsutil.ListDirectories(inbound.Path, s.home, s.workspaceDirectories()...)
 		s.reply(client, inbound.RequestID, "list_directories", "").complete(listing)
 	case "list_slash_commands":
 		s.handleListSlashCommands(client, inbound)
@@ -263,4 +263,28 @@ func (s *Server) handleDispatched(commandCtx context.Context, client *transport.
 		result = s.dispatcher.Handle(commandCtx, inbound)
 	}
 	s.sendResult(client, received, auditedWrite, result)
+}
+
+// workspaceDirectories returns the configured project roots and the checkout
+// paths of the current Herdr workspaces. The relay may run as a different
+// account than the one that owns these checkouts, so the directory browser
+// needs them as extra browse roots.
+func (s *Server) workspaceDirectories() []string {
+	var roots []string
+	if s.cfg != nil {
+		roots = append(roots, s.cfg.ProjectRoots...)
+	}
+	if s.state == nil {
+		return roots
+	}
+	workspaces := s.state.InventorySnapshot().Workspaces
+	for _, workspace := range workspaces {
+		if workspace.Cwd != "" {
+			roots = append(roots, workspace.Cwd)
+		}
+		if workspace.Worktree != nil && workspace.Worktree.CheckoutPath != "" {
+			roots = append(roots, workspace.Worktree.CheckoutPath)
+		}
+	}
+	return roots
 }

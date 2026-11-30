@@ -124,6 +124,12 @@ func NewDispatcher(client backend.Backend, state *State, journal *activity.Journ
 	return dispatcher
 }
 
+func (d *Dispatcher) SetProjectRoots(roots []string) {
+	if d.lifecycle != nil {
+		d.lifecycle.SetProjectRoots(roots)
+	}
+}
+
 func (d *Dispatcher) SetProfiles(resolver *profiles.Resolver) {
 	d.profiles = resolver
 	d.lifecycle = NewLifecycle(d.herdr, resolver)
@@ -336,8 +342,34 @@ func (d *Dispatcher) handlePrompt(ctx context.Context, req commandRequest) *Comm
 		return d.fail(req.requestID, action, req.paneID, "Prompt is longer than 100,000 characters")
 	}
 	requiresEnter := false
+	terminal := false
 	if agent, ok := d.state.Agent(req.paneID); ok {
 		requiresEnter = agentkind.Of(agent.Agent) == agentkind.Qoder
+		terminal = agent.Terminal
+	}
+	if terminal {
+		// A shell has no agent prompt endpoint. Send the line through the pane
+		// API and submit it with the same Enter key a terminal user would press.
+		input, inputErr := herdr.ValidatePaneInput(herdr.PaneInput{Text: text, Keys: []string{"Enter"}})
+		if inputErr != nil {
+			return d.fail(req.requestID, action, req.paneID, "Text and terminal are required")
+		}
+		result := d.schedule(ctx, req, ScheduleOptions{
+			Command: d.command(req, action, commandDeadline),
+		}, EffectFunc(func(effectCtx context.Context, token WorkerToken) EffectResult {
+			if err := d.paneSessionError(token); err != nil {
+				return EffectResult{Result: d.failErr(req.requestID, action, req.paneID, err)}
+			}
+			if err := d.herdr.SendInput(effectCtx, token.PaneID, input); err != nil {
+				return EffectResult{Result: d.failErr(req.requestID, action, req.paneID, err)}
+			}
+			return EffectResult{Result: completed(req.requestID, action, req.paneID, nil)}
+		}))
+		if result.OK {
+			d.activities.recordWithExtract(action, "sent", "Terminal command sent", text, req.paneID, req.requestID)
+			d.wake()
+		}
+		return result
 	}
 	result := d.schedule(ctx, req, ScheduleOptions{
 		Command: d.command(req, action, commandDeadline),
@@ -594,6 +626,11 @@ func (d *Dispatcher) handleAgentStart(ctx context.Context, req commandRequest) *
 	profile, request, err := d.lifecycle.ValidateStart(request)
 	if err != nil {
 		return d.fail(req.requestID, "agent_start", "", err.Error())
+	}
+	if profile.Kind == "terminal" {
+		// A terminal has no agent prompt. Dropping it here also keeps an older
+		// client from typing task text into a fresh shell.
+		request.Prompt = ""
 	}
 
 	budget := agentStartDeadline

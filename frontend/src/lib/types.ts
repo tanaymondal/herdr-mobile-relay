@@ -250,6 +250,7 @@ export interface Agent {
   raw_pane_id: string;
   pane_id: string;
   agent?: string;
+  terminal?: boolean;
   name?: string;
   status?: string;
   session?: string;

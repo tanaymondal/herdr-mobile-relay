@@ -184,7 +184,7 @@ func (p *Poller) poll(ctx context.Context) {
 		topologyPanes = inv.Panes
 	}
 	hydrateWorkspaceCwds(workspaces, tabs, topologyPanes)
-	agents := p.agentsFromTopology(inv.Panes, tabs)
+	agents := p.agentsFromTopology(mergeInventoryPanes(inv.Panes, topologyPanes), tabs)
 
 	if p.enrich != nil {
 		p.enrich(ctx, agents)
@@ -203,6 +203,42 @@ func (p *Poller) poll(ctx context.Context) {
 	}
 	p.notifyInventoryChange()
 	p.logger.Debug("inventory committed", "agents", len(agents), "topology", p.state.TopologyGeneration())
+}
+
+// mergeInventoryPanes keeps every authoritative agent row and adds topology
+// panes that have no agent. Those are plain shells, which the phone exposes as
+// terminal sessions instead of hiding. A topology-only pane that still names an
+// agent is stale cache, not a shell, so it is never resurrected.
+func mergeInventoryPanes(agentPanes, topologyPanes []herdr.Pane) []herdr.Pane {
+	merged := make([]herdr.Pane, 0, len(agentPanes)+len(topologyPanes))
+	seen := make(map[string]bool, len(agentPanes))
+	for _, pane := range agentPanes {
+		if pane.ID == "" {
+			continue
+		}
+		merged = append(merged, pane)
+		seen[pane.ID] = true
+	}
+	for _, pane := range topologyPanes {
+		if pane.ID == "" || seen[pane.ID] || pane.Agent != "" {
+			continue
+		}
+		merged = append(merged, pane)
+		seen[pane.ID] = true
+	}
+	return merged
+}
+
+func numericLabel(value string) bool {
+	if value == "" {
+		return false
+	}
+	for _, character := range value {
+		if character < '0' || character > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 func (p *Poller) agentsFromTopology(panes []herdr.Pane, tabs []herdr.Tab) []*AgentState {
@@ -233,6 +269,21 @@ func (p *Poller) agentsFromTopology(panes []herdr.Pane, tabs []herdr.Tab) []*Age
 		if pane.Cwd != "" {
 			project = filepath.Base(pane.Cwd)
 		}
+		terminal := pane.Agent == ""
+		name := pane.Name
+		if name == "" && pane.TabLabel != "" && !numericLabel(pane.TabLabel) {
+			name = pane.TabLabel
+		}
+		if name == "" {
+			name = project
+		}
+		if name == "" {
+			name = "terminal"
+		}
+		status := pane.Status
+		if terminal && (status == "" || status == "unknown") {
+			status = "idle"
+		}
 		agents = append(agents, &AgentState{
 			PaneID:          pane.ID,
 			RawPaneID:       pane.ID,
@@ -243,8 +294,9 @@ func (p *Poller) agentsFromTopology(panes []herdr.Pane, tabs []herdr.Tab) []*Age
 			TabOrder:        tabOrderByID[pane.TabID],
 			WorkspaceID:     pane.WorkspaceID,
 			Agent:           pane.Agent,
-			Name:            pane.Name,
-			Status:          pane.Status,
+			Terminal:        terminal,
+			Name:            name,
+			Status:          status,
 			Focused:         pane.Focused,
 			Cwd:             pane.Cwd,
 			Project:         project,
@@ -346,7 +398,7 @@ func (p *Poller) commitEventTopology(ctx context.Context, topology herdr.Topolog
 		p.Wake()
 		return
 	}
-	agents := p.agentsFromTopology(inventory.Panes, topology.Tabs)
+	agents := p.agentsFromTopology(mergeInventoryPanes(inventory.Panes, topology.Panes), topology.Tabs)
 	if p.enrich != nil {
 		p.enrich(ctx, agents)
 	}

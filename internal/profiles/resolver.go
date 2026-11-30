@@ -141,6 +141,13 @@ func (r *Resolver) discover() []Profile {
 		}
 	}
 
+	// A terminal session needs no installed agent executable. It creates a
+	// native Herdr shell tab and is treated as a launch profile so the phone can
+	// use the same directory and workspace pickers.
+	if !seen["terminal"] {
+		result = append(result, Profile{ID: "terminal", Label: "Terminal", Kind: "terminal"})
+	}
+
 	return result
 }
 

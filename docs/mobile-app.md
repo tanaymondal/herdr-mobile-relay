@@ -224,8 +224,9 @@ the home screen.
 
 The workspace cards come from Herdr's complete workspace inventory rather than
 being inferred from active agents. A workspace therefore remains visible when
-it contains only a shell or no running agent; the phone does not expose that
-shell as a generic terminal.
+it contains only a shell or no running agent. Plain shell panes are listed as
+terminal sessions, and **Start Agent → Terminal** creates one without launching
+an agent.
 
 Open **Workspaces** from the folder button in the header to:
 

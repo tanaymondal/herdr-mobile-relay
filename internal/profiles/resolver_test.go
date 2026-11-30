@@ -197,8 +197,11 @@ func TestINIProfilesMergeReplaceAliasesAndReload(t *testing.T) {
 	}
 	resolver.Reload()
 	profiles = resolver.Profiles()
-	if len(profiles) != 1 || profiles[0].ID != "other" {
+	if got := profileLabel(profiles, "other"); got != "Other Agent" {
 		t.Fatalf("replacement profiles = %+v", profiles)
+	}
+	if len(profiles) != 2 || profileLabel(profiles, "terminal") != "Terminal" {
+		t.Fatalf("replacement profiles = %+v, want the configured profile and Terminal", profiles)
 	}
 	if got := resolver.ProfileIDForAgent("reported-agent"); got != "" {
 		t.Fatalf("stale alias resolved to %q", got)

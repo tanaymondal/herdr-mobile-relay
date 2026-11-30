@@ -65,12 +65,19 @@ type Lifecycle struct {
 	herdr        backend.Backend
 	profiles     *profiles.Resolver
 	home         string
+	projectRoots []string
 	waitForRetry func(context.Context, time.Duration) bool
 }
 
 func NewLifecycle(client backend.Backend, resolver *profiles.Resolver) *Lifecycle {
 	home, _ := os.UserHomeDir()
 	return &Lifecycle{herdr: client, profiles: resolver, home: home}
+}
+
+// SetProjectRoots adds operator-configured directories outside the relay
+// account's home that may host agents.
+func (l *Lifecycle) SetProjectRoots(roots []string) {
+	l.projectRoots = append([]string(nil), roots...)
 }
 
 func (l *Lifecycle) ValidateStart(request StartRequest) (profiles.Profile, StartRequest, error) {
@@ -97,6 +104,9 @@ func (l *Lifecycle) ValidateStart(request StartRequest) (profiles.Profile, Start
 			return profiles.Profile{}, request, fmt.Errorf("hermes profile %q is not installed on this computer", request.HermesProfile)
 		}
 	}
+	// Agent names are identifiers, so an accidental capital should not turn a
+	// valid launch into a validation error.
+	request.Name = strings.ToLower(strings.TrimSpace(request.Name))
 	if !agentNamePattern.MatchString(request.Name) {
 		return profiles.Profile{}, request, errors.New("name must match [a-z][a-z0-9_-]{0,31}")
 	}
@@ -159,6 +169,14 @@ func (l *Lifecycle) Start(ctx context.Context, profile profiles.Profile, request
 	}
 	if workspaceID == "" {
 		workspaceID = SelectWorkspaceForCwd(request.Cwd, inventory.Panes, workspaces, l.home)
+	}
+
+	if profile.Kind == "terminal" {
+		target, err := l.createTarget(startupCtx, workspaceID, request.Name, request.Cwd)
+		if err != nil {
+			return StartResult{}, err
+		}
+		return StartResult{PaneID: target.PaneID, Name: request.Name, Cwd: request.Cwd, WorkspaceID: target.WorkspaceID}, nil
 	}
 
 	if l.herdr.CapabilityStatus().OneStepLaunch {
@@ -389,30 +407,63 @@ func (l *Lifecycle) ResolveCwd(raw string) (string, error) {
 	}
 	resolved, err := filepath.EvalSymlinks(absolute)
 	if err != nil {
-		return "", errors.New("cwd is not an accessible directory inside the home directory")
+		return "", errors.New("cwd is not an accessible directory")
 	}
-	relative, err := filepath.Rel(resolvedHome, resolved)
-	if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
-		return "", errors.New("cwd must be inside the home directory")
+	allowed := withinPath(resolvedHome, resolved) || resolved == string(filepath.Separator)
+	if !allowed {
+		for _, root := range l.workspaceRoots() {
+			if withinPath(root, resolved) {
+				allowed = true
+				break
+			}
+		}
 	}
-	if relative == "." {
-		return "", errors.New("cwd must be a project directory below the home directory")
+	if !allowed {
+		return "", errors.New("cwd must be inside the home directory or an existing workspace")
 	}
-	root, err := os.OpenRoot(resolvedHome)
+	directory, err := os.OpenRoot(resolved)
 	if err != nil {
-		return "", errors.New("home directory is unavailable")
-	}
-	defer root.Close()
-	directory, err := root.Open(relative)
-	if err != nil {
-		return "", errors.New("cwd is not an accessible directory inside the home directory")
+		return "", errors.New("cwd is not an accessible directory")
 	}
 	defer directory.Close()
-	info, err := directory.Stat()
+	info, err := directory.Stat(".")
 	if err != nil || !info.IsDir() {
 		return "", errors.New("cwd is not an accessible directory")
 	}
 	return resolved, nil
+}
+
+// workspaceRoots returns the directories Herdr already exposes as workspaces.
+// A relay can run as a different account than the one that owns a checkout, so
+// those paths are valid launch targets even when they are outside l.home.
+func (l *Lifecycle) workspaceRoots() []string {
+	roots := make([]string, 0, len(l.projectRoots))
+	for _, root := range l.projectRoots {
+		if resolved, err := filepath.EvalSymlinks(root); err == nil {
+			roots = append(roots, resolved)
+		}
+	}
+	if l.state == nil {
+		return roots
+	}
+	snapshot := l.state.InventorySnapshot()
+	for _, workspace := range snapshot.Workspaces {
+		if workspace.Cwd == "" {
+			continue
+		}
+		if resolved, err := filepath.EvalSymlinks(workspace.Cwd); err == nil {
+			roots = append(roots, resolved)
+		}
+	}
+	return roots
+}
+
+func withinPath(root, path string) bool {
+	relative, err := filepath.Rel(root, path)
+	if err != nil {
+		return false
+	}
+	return relative == "." || (relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)))
 }
 
 // SelectWorkspaceForCwd freezes the label/exclusive/majority heuristic used by

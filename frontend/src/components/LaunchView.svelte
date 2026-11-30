@@ -53,13 +53,6 @@
     return connection?.status === 'connected' && connection.inventory.state !== 'ready';
   }));
   const connection = $derived($connections.get(relayId));
-  // The relay refuses the home folder itself; only a project folder below it can run an agent.
-  // Only the listing of the selected folder counts: a failed reload keeps an older listing.
-  const atHome = $derived(Boolean(
-    connection?.directoryBrowser
-    && connection.directoryBrowser.current.path === cwd
-    && !connection.directoryBrowser.parent,
-  ));
   const profiles = $derived(connection?.agentProfiles || []);
   // The builtin Hermes profile id is "hermes". The resolver never serializes a
   // kind for an agent profile, so the id is the only reliable signal that the
@@ -166,7 +159,7 @@
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
-    if (submitting || !relayId || readOnly || atHome || connection?.directoryLoading || directoryRelayId !== relayId || !profileId || !cwd || !name) return;
+    if (submitting || !relayId || readOnly || connection?.directoryLoading || directoryRelayId !== relayId || !profileId || !cwd || !name) return;
     const launch = { relayId, controller: new AbortController() };
     activeLaunch = launch;
     submitting = true;
@@ -227,6 +220,9 @@
         {#if !profiles.length}<option value="">No agent profiles available</option>{/if}
         {#each profiles as profile (profile.id)}<option value={profile.id}>{profile.label || profile.id}</option>{/each}
       </select>
+      {#if profileId === 'terminal'}
+        <p class="hint">Creates a plain shell session in the working directory. No agent starts.</p>
+      {/if}
 
       {#if isHermes}
         <label for="launch-hermes-profile">Hermes profile</label>
@@ -250,19 +246,17 @@
         notice={!connection?.capabilities.includes('directory_browser') ? launchDirectoryUnavailable : ''}
         emptyNotice="This folder has no subdirectories. It remains selected."
       />
-      {#if atHome}
-        <p id="launch-cwd-hint" class="hint" role="status">Agents cannot start in the home folder itself. Tap the folder above to pick a project folder.</p>
-      {:else}
-        <p class="hint">The folder shown above is selected. Tap it to browse; use ↑ or Parent folder to go back.</p>
-      {/if}
+      <p class="hint">The folder shown above is selected. Tap it to browse; use ↑ or Parent folder to go back.</p>
 
       <label for="launch-name">Name</label>
       <input id="launch-name" bind:value={name} required maxlength="32" pattern={'[a-z][a-z0-9_-]{0,31}'} title="Start with a lowercase letter; use lowercase letters, numbers, underscores, or dashes." placeholder="project-codex" autocomplete="off" />
 
-      <label for="launch-prompt">Initial task <span class="optional">(optional)</span></label>
-      <textarea id="launch-prompt" bind:value={prompt} maxlength="100000" placeholder="Describe the task to start…"></textarea>
-      <p class="hint">{launchTaskHint}</p>
-      <Button type="submit" aria-describedby={atHome ? 'launch-cwd-hint' : undefined} disabled={submitting || readOnly || atHome || connection?.directoryLoading || directoryRelayId !== relayId || !relayId || !profileId || !cwd || !name}>Start Agent</Button>
+      {#if profileId !== 'terminal'}
+        <label for="launch-prompt">Initial task <span class="optional">(optional)</span></label>
+        <textarea id="launch-prompt" bind:value={prompt} maxlength="100000" placeholder="Describe the task to start…"></textarea>
+        <p class="hint">{launchTaskHint}</p>
+      {/if}
+      <Button type="submit" disabled={submitting || readOnly || connection?.directoryLoading || directoryRelayId !== relayId || !relayId || !profileId || !cwd || !name}>Start Agent</Button>
       {#if status}
         <p class:error class="form-status" role="status">{status}</p>
         <Button type="button" variant="secondary" onclick={viewAgents}>View agents</Button>

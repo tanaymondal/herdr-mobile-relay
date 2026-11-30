@@ -5,6 +5,18 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Start a plain terminal session without an agent from **Start Agent →
+  Terminal**. Existing shell panes are listed as terminals too.
+- Start an agent or terminal in the home folder or the filesystem root. The
+  Start Agent form no longer disables those directories.
+
+### Fixed
+
+- Sending a command from a plain terminal session now writes to the shell
+  instead of trying the agent prompt endpoint.
+
 ## [0.27.0] - 2026-11-23
 
 ### Added

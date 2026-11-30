@@ -1484,12 +1484,11 @@ describe('accessible Svelte interactions', () => {
   const homeListing = { current: { path: '/home/user', label: '~' }, parent: '', directories: [] };
   const projectListing = { current: { path: '/home/user/project', label: '~/project' }, parent: '/home/user', directories: [] };
   it.each([
-    ['the home folder, which the relay refuses', '/home/user', homeListing, () => Promise.resolve(homeListing), true],
-    ['a project folder below it', '/home/user/project', projectListing, () => Promise.resolve(projectListing), false],
-    // A failed reload keeps the older listing, which must not veto the selected project folder.
-    ['a project folder whose reload failed over an older home listing', '/home/user/project', homeListing, () => Promise.reject(new CommandError('Relay timed out')), false],
-  ])('offers Start Agent only for a project folder: %s', async (_case, cwd, shown, load, refused) => {
-    const hint = 'Agents cannot start in the home folder itself. Tap the folder above to pick a project folder.';
+    ['the home folder', '/home/user', homeListing, () => Promise.resolve(homeListing)],
+    ['a project folder below it', '/home/user/project', projectListing, () => Promise.resolve(projectListing)],
+    // A failed reload keeps the older listing, which must not veto the selected folder.
+    ['a project folder whose reload failed over an older home listing', '/home/user/project', homeListing, () => Promise.reject(new CommandError('Relay timed out'))],
+  ])('offers Start Agent for an accessible folder: %s', async (_case, cwd, shown, load) => {
     const connection = {
       status: 'connected', inventory: { state: 'ready' }, capabilities: ['directory_browser', 'agent_launch'],
       agentProfiles: [{ id: 'claude', label: 'Claude Code' }],
@@ -1502,9 +1501,8 @@ describe('accessible Svelte interactions', () => {
       render(LaunchView, { relayId: 'fedora', cwd });
       const start = screen.getByRole('button', { name: 'Start Agent' }) as HTMLButtonElement;
       await vi.waitFor(() => expect(list).toHaveBeenCalled());
-      await vi.waitFor(() => expect(start.disabled).toBe(refused));
-      expect(start).toHaveAccessibleDescription(refused ? hint : '');
-      expect(Boolean(screen.queryByText(hint))).toBe(refused);
+      await vi.waitFor(() => expect(start.disabled).toBe(false));
+      expect(screen.queryByText(/Agents cannot start in the home folder itself/)).not.toBeInTheDocument();
     } finally {
       list.mockRestore();
       relayStore.connections.set(new Map());

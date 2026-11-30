@@ -122,8 +122,8 @@ it('Launch owns selection, focus and submission while navigating the directory p
   await user.click(screen.getByRole('button', { name: 'Open parent directory' }));
   expect(dirs.requests[3].path).toBe('/home/test');
   dirs.succeed(3, home);
-  await waitFor(() => expect(screen.getByText(/Agents cannot start in the home folder itself/)).toBeInTheDocument());
-  expect(start).toBeDisabled();
+  await waitFor(() => expect(start).toBeEnabled());
+  expect(screen.queryByText(/Agents cannot start in the home folder itself/)).not.toBeInTheDocument();
   await user.click(current);
   await user.click(screen.getByRole('button', { name: '📁 work' }));
   dirs.succeed(4, work);

@@ -63,3 +63,58 @@ func TestLifecycleStartsAgentInExplicitWorkspace(t *testing.T) {
 		t.Fatalf("unexpected workspace create: %+v", client.recorded())
 	}
 }
+
+func TestLifecycleStartsPlainTerminalWithoutAnAgent(t *testing.T) {
+	env := newLaunchEnv(t, "codex")
+	client := newLaunchFake()
+	lifecycle := &Lifecycle{herdr: client, profiles: profiles.NewResolver(env.config, nil), home: env.home}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	result, err := lifecycle.Start(ctx, profiles.Profile{ID: "terminal", Kind: "terminal"}, StartRequest{
+		ProfileID: "terminal",
+		Name:      "xaubot-terminal",
+		Cwd:       env.cwd,
+	})
+	if err != nil {
+		t.Fatalf("Start() error = %v", err)
+	}
+	if result.PaneID != "pane-new" || result.Name != "xaubot-terminal" {
+		t.Fatalf("Start() result = %+v", result)
+	}
+	if client.count("WorkspaceCreate") != 1 {
+		t.Fatalf("terminal did not create a workspace: %+v", client.recorded())
+	}
+	if client.count("StartAgent") != 0 || client.count("PaneRun") != 0 {
+		t.Fatalf("terminal launch started an agent: %+v", client.recorded())
+	}
+}
+
+func TestLifecycleStartsPlainTerminalInExplicitWorkspace(t *testing.T) {
+	env := newLaunchEnv(t, "codex")
+	client := newLaunchFake()
+	client.target.WorkspaceID = "workspace-existing"
+	client.workspaces = []herdr.Workspace{{ID: "workspace-existing", Label: "Project"}}
+	lifecycle := &Lifecycle{herdr: client, profiles: profiles.NewResolver(env.config, nil), home: env.home}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	result, err := lifecycle.Start(ctx, profiles.Profile{ID: "terminal", Kind: "terminal"}, StartRequest{
+		ProfileID:   "terminal",
+		WorkspaceID: "workspace-existing",
+		Name:        "project-terminal",
+		Cwd:         env.cwd,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.WorkspaceID != "workspace-existing" || result.PaneID != "pane-new" {
+		t.Fatalf("result = %+v", result)
+	}
+	if client.count("TabCreate") != 1 || client.count("WorkspaceCreate") != 0 {
+		t.Fatalf("terminal did not use the explicit workspace: %+v", client.recorded())
+	}
+	if client.count("StartAgent") != 0 || client.count("PaneRun") != 0 {
+		t.Fatalf("terminal launch started an agent: %+v", client.recorded())
+	}
+}

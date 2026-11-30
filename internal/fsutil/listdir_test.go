@@ -147,3 +147,56 @@ func TestDisplayPath(t *testing.T) {
 		}
 	}
 }
+
+func TestListDirectoriesOffersWorkspaceShortcutFromHome(t *testing.T) {
+	home := t.TempDir()
+	workspace := filepath.Join(t.TempDir(), "projects", "XauBot")
+	if err := os.MkdirAll(filepath.Join(workspace, "MQL5"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	listing := ListDirectories(home, home, workspace)
+	if listing.Parent != "" {
+		t.Fatalf("home parent = %q, want empty so the app still recognises the home folder", listing.Parent)
+	}
+	found := false
+	for _, entry := range listing.Directories {
+		if entry.Path == workspace {
+			found = true
+			if entry.Name != "XauBot" {
+				t.Fatalf("shortcut name = %q, want XauBot", entry.Name)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("workspace shortcut missing from home listing: %+v", listing.Directories)
+	}
+
+	opened := ListDirectories(workspace, home, workspace)
+	if opened.Current.Path != workspace {
+		t.Fatalf("current.path = %q, want %q", opened.Current.Path, workspace)
+	}
+	if len(opened.Directories) != 1 || opened.Directories[0].Name != "MQL5" {
+		t.Fatalf("workspace directories = %+v, want MQL5", opened.Directories)
+	}
+}
+
+func TestListDirectoriesBlocksSiblingsOutsideWorkspaceRoots(t *testing.T) {
+	home := t.TempDir()
+	parent := t.TempDir()
+	workspace := filepath.Join(parent, "XauBot")
+	sibling := filepath.Join(parent, "AnotherProject")
+	for _, path := range []string{workspace, sibling} {
+		if err := os.MkdirAll(path, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	listing := ListDirectories(parent, home, workspace)
+	if listing.Current.Path != parent {
+		t.Fatalf("current.path = %q, want the workspace parent %q", listing.Current.Path, parent)
+	}
+	if len(listing.Directories) != 1 || listing.Directories[0].Path != workspace {
+		t.Fatalf("parent listing = %+v, want only the workspace root", listing.Directories)
+	}
+}
